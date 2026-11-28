@@ -228,14 +228,14 @@ def source_cards(sources: list[dict]) -> str:
         excerpt = source.get("text", "").replace("\n", " ")
         if len(excerpt) > 190:
             excerpt = excerpt[:187].rstrip() + "..."
+        spec = html.escape(str(metadata.get("spec", "")))
+        section = html.escape(str(metadata.get("section", "")))
         cards.append(
             '<div class="source">'
-            f'<div class="source-id">{html.escape(str(metadata.get("id", "")))}</div>'
+            f'<div class="source-id">{spec} — {section}</div>'
             f'<div class="source-title">'
-            f'{html.escape(str(metadata.get("spec", "")))}'
-            f' · {html.escape(str(metadata.get("section", "")))}</div>'
+            f'{html.escape(str(metadata.get("title", "")))}</div>'
             f'<div class="source-text">'
-            f'{html.escape(str(metadata.get("title", "")))}<br>'
             f'{html.escape(excerpt)}</div>'
             '</div>'
         )
