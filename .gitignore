@@ -8,3 +8,5 @@ storage/
 .DS_Store
 Dockerfile.local
 huggingface-cache/
+PRODUCT.md
+.impeccable

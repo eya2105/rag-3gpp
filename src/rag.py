@@ -292,3 +292,49 @@ def answer_question_with_sources(
         "question": question,
     })
     return answer, documents
+
+
+def retrieve_sources(
+    question: str,
+    limit: int = 5,
+    model: str | None = None,
+) -> list[Document]:
+    index = load_faiss_index()
+    candidates = hybrid_search(question, index, k=limit * 2)
+    return rerank(question, candidates, top_k=limit, model=model)
+
+
+def stream_answer(
+    question: str,
+    documents: list[Document],
+    model: str | None = None,
+    history: list[dict[str, str]] | None = None,
+):
+    context = "\n\n".join(
+        f"[{document.metadata['spec']} — {document.metadata['section']}] "
+        f"{document.metadata['title']}:\n"
+        f"{document.page_content}"
+        for document in documents
+    )
+
+    history_text = ""
+    if history:
+        history_text = "\n".join(
+            f"{message['role'].capitalize()}: {message['content']}"
+            for message in history[-6:]
+        )
+
+    prompt = ChatPromptTemplate.from_messages([
+        ("system", SYSTEM_PROMPT),
+        (
+            "human",
+            "Conversation history:\n{history}\n\n"
+            "Context:\n{context}\n\nQuestion:\n{question}",
+        ),
+    ])
+    chain = prompt | get_groq_model(model) | StrOutputParser()
+    yield from chain.stream({
+        "history": history_text or "No previous messages.",
+        "context": context,
+        "question": question,
+    })
