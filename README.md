@@ -1,67 +1,152 @@
-# 3GPP RAG Chat
+# Chatbot RAG pour les spécifications 3GPP 5G
 
-A Streamlit chat application for grounded questions about 3GPP TS 23.501 and
-TS 24.501. It uses LangChain orchestration, Hugging Face embeddings, FAISS
-semantic retrieval, Groq generation, and SQLite conversation persistence.
+Projet universitaire RT5 — INSAT, Université de Carthage
+Module : Futurs Réseaux Mobiles (Dr Mériem Afif, 2026/2027)
 
-## Features
+## Présentation
 
-- Persistent chat conversations and messages in SQLite
-- Conversation selector and one-click new conversations
-- FAISS vector retrieval over 6,129 3GPP chunks
-- Citations and source excerpts beneath every assistant answer
-- Dockerized deployment with persisted data and embedding caches
-- Responsive white interface
+Application de chat basée sur le Retrieval-Augmented Generation (RAG) pour
+répondre à des questions techniques sur les spécifications 3GPP 5G. Le système
+ingère les documents TS 23.501 (architecture système 5G, V18.12.0) et
+TS 24.501 (protocole NAS, V18.14.0), récupère les sections pertinentes via une
+recherche hybride, et génère des réponses sourcées en anglais avec des
+citations par spécification et numéro de clause.
 
-## Requirements
+## Architecture
 
-- Docker Desktop or Docker Engine
-- Docker Compose
-- A Groq API key
+```
+┌───────────────────────────────────────────────────────┐
+│                   Streamlit UI                        │
+│  (conversations, streaming, source cards, markdown)   │
+└──────────────────────┬────────────────────────────────┘
+                       │
+              ┌────────▼────────┐
+              │   RAG Pipeline  │
+              │  (src/rag.py)   │
+              └──┬─────┬─────┬──┘
+                 │     │     │
+        ┌────────▼┐ ┌──▼──┐ ┌▼────────┐
+        │  FAISS  │ │BM25 │ │Reranker │
+        │ Vector  │ │     │ │  (LLM)  │
+        └────────┬┘ └──┬──┘ └┬────────┘
+                 │     │     │
+              ┌──▼─────▼─────▼──┐
+              │  Reciprocal     │
+              │  Rank Fusion    │
+              └────────┬────────┘
+                       │
+              ┌────────▼────────┐
+              │   Groq API      │
+              │  (Qwen 27B)     │
+              └────────┬────────┘
+                       │
+              ┌────────▼────────┐
+              │    SQLite DB    │
+              │ (conversations) │
+              └─────────────────┘
+```
 
-## Quick start with Docker
+## Fonctionnalités
 
-1. Copy the environment template:
+- **Recherche hybride** : FAISS (vecteur) + BM25 (mots-clés) fusionnés par
+  Reciprocal Rank Fusion, avec routage par spécification
+- **Reranking LLM** : réordonnancement des résultats par le modèle pour
+  améliorer la précision
+- **Streaming** : réponses affichées progressivement au fur et à mesure de la
+  génération
+- **Interface réactive** : rendu optimiste des messages utilisateur, indicateur
+  "thinking" animé, animations fade-in/slide-up
+- **Citations sourcées** : cartes de sources cliquables avec modale affichant
+  le texte complet de la section
+- **Markdown** : réponses formatées (listes, gras, code, titres)
+- **Conversations persistantes** : historique sauvegardé dans SQLite
+- **Évaluation** : 30 questions de test avec métriques de retrieval (Recall@k,
+  MRR) et de génération (taux de citation, taux de refus correct, taux anglais)
+- **Docker** : déploiement conteneurisé avec Docker Compose
+
+## Stack technique
+
+| Composant        | Technologie                              |
+|------------------|------------------------------------------|
+| Interface        | Streamlit                                |
+| Orchestration    | LangChain                                |
+| LLM              | Groq API — Qwen 27B (`qwen/qwen3.8-27b`)|
+| Embeddings       | `sentence-transformers/all-MiniLM-L6-v2` |
+| Index vectoriel  | FAISS                                    |
+| Index mots-clés  | BM25 (rank-bm25)                         |
+| Base de données  | SQLite                                   |
+| Conteneurisation | Docker + Docker Compose                  |
+
+## Structure du projet
+
+```
+rag-3gpp/
+├── app.py                  # Interface Streamlit
+├── config.py               # Configuration (specs, modèles, chemins)
+├── src/
+│   ├── rag.py              # Pipeline RAG (recherche, reranking, streaming)
+│   ├── llm.py              # Wrapper Groq API
+│   ├── database.py         # CRUD SQLite (conversations, messages)
+│   ├── chunking.py         # Découpage structurel des documents
+│   ├── parsing.py          # Parsing des fichiers .docx
+│   ├── corpus.py           # Téléchargement des spécifications
+│   ├── ingestion.py        # Construction de l'index FAISS
+│   └── models.py           # Modèles de données
+├── scripts/
+│   ├── download_specs.py   # Télécharge TS 23.501 et TS 24.501
+│   ├── build_chunks.py     # Découpe et sauvegarde les chunks
+│   ├── verify_chunks.py    # Vérifie l'intégrité du corpus
+│   └── inspect_chunks.py   # Inspection interactive des chunks
+├── evaluation/
+│   ├── evaluate.py         # Pipeline d'évaluation
+│   └── test_set.json       # 30 questions de test
+├── Dockerfile
+├── compose.yml
+└── requirements.txt
+```
+
+## Prérequis
+
+- Python 3.11+
+- Une clé API Groq (gratuite sur [groq.com](https://groq.com))
+- Docker Desktop (pour le déploiement conteneurisé)
+
+## Démarrage rapide avec Docker
+
+1. Copier le fichier d'environnement :
 
    ```powershell
    Copy-Item .env.example .env
    ```
 
-2. Set `GROQ_API_KEY` in `.env`.
+2. Renseigner `GROQ_API_KEY` dans `.env`.
 
-3. Build and start the application:
+3. Construire et lancer :
 
    ```powershell
    docker compose up --build
    ```
 
-4. Open http://localhost:8501.
+4. Ouvrir http://localhost:8501.
 
-On the first start, the container downloads the specifications, extracts and
-chunks them, downloads the embedding model, and builds the FAISS index.
+Au premier lancement, le conteneur télécharge les spécifications, les découpe,
+télécharge le modèle d'embeddings et construit l'index FAISS.
 
-Stop the application:
+Arrêter l'application :
 
 ```powershell
 docker compose down
 ```
 
-This Compose setup uses bind-mounted local directories. To remove application
-data, stop the container and delete `data/`, `storage/`, and
-`huggingface-cache/` explicitly.
+Volumes montés :
 
-The Compose setup binds these local directories:
+- `data/` — spécifications téléchargées, chunks, base SQLite
+- `storage/` — index FAISS
+- `huggingface-cache/` — cache du modèle d'embeddings
 
-- `data/` — downloaded specifications, processed chunks, and SQLite database
-- `storage/` — FAISS index
-- `huggingface-cache/` — downloaded embedding model cache
+## Développement local
 
-Because `huggingface-cache/` is local runtime data, add it to `.gitignore` if
-it should remain excluded from Git.
-
-## Local development
-
-Create a virtual environment and install dependencies:
+Créer un environnement virtuel et installer les dépendances :
 
 ```powershell
 python -m venv .venv
@@ -69,13 +154,13 @@ python -m venv .venv
 python -m pip install -r requirements.txt
 ```
 
-Copy `.env.example` to `.env` and add the Groq API key:
+Copier `.env.example` vers `.env` et ajouter la clé Groq :
 
 ```text
 GROQ_API_KEY=your-groq-api-key
 ```
 
-Download and process the corpus:
+Télécharger et préparer le corpus :
 
 ```powershell
 python scripts/download_specs.py
@@ -83,50 +168,35 @@ python scripts/build_chunks.py
 python scripts/build_index.py
 ```
 
-Start the interface:
+Lancer l'interface :
 
 ```powershell
 python -m streamlit run app.py
 ```
 
-Open http://localhost:8501.
+Ouvrir http://localhost:8501.
 
-## Validation
+## Évaluation
 
-Verify the corpus:
+Lancer le pipeline d'évaluation complet :
+
+```powershell
+python evaluation/evaluate.py
+```
+
+Ce script exécute trois expériences de retrieval (vector-only, hybride,
+hybride + reranking) et évalue la génération sur 30 questions (20 simples,
+7 cross-spec, 3 hors-corpus). Les résultats sont sauvegardés dans
+`evaluation/results/evaluation_report.json`.
+
+Vérifier l'intégrité du corpus :
 
 ```powershell
 python scripts/verify_chunks.py
 ```
 
-Query from the terminal:
+## Sécurité
 
-```powershell
-python scripts/query_specs.py "What is the 5G system architecture?"
-```
-
-## Docker management
-
-Rebuild after Python or dependency changes:
-
-```powershell
-docker compose up --build
-```
-
-View logs:
-
-```powershell
-docker compose logs -f rag-3gpp
-```
-
-Open a shell in the running container:
-
-```powershell
-docker compose exec rag-3gpp bash
-```
-
-## Security
-
-Never commit `.env`, API keys, downloaded credentials, or database backups.
-The repository ignores `.env`, raw data, processed data, and storage by
-default. Rotate any key that is accidentally exposed.
+Ne jamais committer `.env`, les clés API, ou la base de données.
+Le `.gitignore` exclut `.env`, les données brutes, les données traitées et
+le stockage par défaut.

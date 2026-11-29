@@ -10,3 +10,4 @@ Dockerfile.local
 huggingface-cache/
 PRODUCT.md
 .impeccable
+/report
